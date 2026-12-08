@@ -2,9 +2,9 @@
 
 更新日期：2026-12-08。
 
-本文只列把当前 `AppProjects/Yemtion` 工程打成可安装 APK 之前，机器和工程需要准备的东西。版本取自本仓库已安装的依赖，不另选一套框架。
+本文记录当前 `Yemtion` 工程的 APK 打包环境、正式签名与发布方式。版本取自本仓库锁定的依赖。
 
-当前工程还没有 `android/` 目录。第一次执行 `npx expo prebuild --platform android` 时，Expo SDK 58 会生成它。生成之后，以该目录里的 `build.gradle`、`gradle/libs.versions.toml` 和 `gradle/wrapper/gradle-wrapper.properties` 为准。下面表格是为这次 prebuild 提前装齐 SDK 用的默认值。
+`android/` 是 Expo 生成目录，不提交到仓库。执行 `npx expo prebuild --platform android` 会生成它；发布签名插件会自动补齐签名配置。原生版本以生成工程和 `react-native/gradle/libs.versions.toml` 为准。
 
 ## 1. 工程里已经锁定的版本
 
@@ -22,7 +22,8 @@
 | compileSdk / buildTools | 37 / 37.0.0 | 同上。`expo-modules-core` 在根工程未声明时回退到 compileSdk 36、targetSdk 36 |
 | NDK | 27.1.12297006 | `react-native/gradle/libs.versions.toml` |
 | Android Gradle Plugin | 9.2.1 | 同上 |
-| Kotlin | 2.2.0 | 同上 |
+| Gradle | 9.4.1 | `android/gradle/wrapper/gradle-wrapper.properties` |
+| Kotlin | 2.2.10（实际构建） | 版本目录声明 2.2.0，Expo 根据已加载的 Kotlin Gradle Plugin 采用 2.2.10 |
 
 本应用带有 Reanimated、Gesture Handler、Skia、expo-sqlite 和 True Sheet，不能靠 Expo Go 打出正式 APK。必须先 `prebuild` 出原生 Android 工程，或交给 EAS 在云端做同样的事。
 
@@ -41,13 +42,22 @@
 
 Android Studio 不是打包命令本身，但适合用来安装上面的 SDK 组件，并用 Logcat 看安装后的崩溃。装完 SDK 后仍以命令行里的 `ANDROID_HOME` 为准。
 
-## 3. 打 APK 前工程里还缺的配置
+Android 37 的 SDK 包名包含小版本号，安装时使用 `android-37.0`：
 
-`app.json` 里还没有 `expo.android.package`。没有应用包名，`prebuild` 无法生成可安装的 Android 工程。打包前补上，例如：
+```bash
+sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+```
+
+Java 下载器不会自动使用终端的 `HTTP_PROXY` / `HTTPS_PROXY`。需要代理时，为 `sdkmanager` 设置 `--proxy=http --proxy_host=主机 --proxy_port=端口`，并在本地 Gradle 用户配置中设置 `systemProp.http.proxyHost`、`systemProp.http.proxyPort` 和对应的 `https` 项。
+
+## 3. 应用配置与正式签名
+
+`app.json` 已固定应用包名和首次发布版本：
 
 ```json
 "android": {
-  "package": "app.yemtion"
+  "package": "app.yemtion",
+  "versionCode": 1
 }
 ```
 
@@ -56,14 +66,44 @@ Android Studio 不是打包命令本身，但适合用来安装上面的 SDK 组
 签名分两种：
 
 - 本机试用：`assembleDebug` 使用 Android 调试证书，得到 `app-debug.apk`，不需要自己准备 keystore。
-- 可交给别人安装或以后上架：需要一把 release keystore，以及 `android/keystore.properties` 或 EAS 上的凭据。keystore 和密码不要提交到仓库。
+- 正式发布：使用独立的 release keystore。`plugins/with-android-release-signing.js` 从 `.credentials/android-release.properties` 读取签名；缺少该文件时，release 构建会报错。
+
+本次发布的证书和属性文件保存在 `.credentials/`，该目录已被 Git 忽略。备份 `android-release.jks` 和 `android-release.properties`，后续版本必须沿用同一证书才能覆盖安装。属性文件格式如下，示例中的密码需要替换为证书的真实密码：
+
+```properties
+storeFile=../.credentials/android-release.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=yemtion-release
+keyPassword=YOUR_KEY_PASSWORD
+```
+
+`storeFile` 相对于生成的 `android/` 目录。只有首次建立新应用签名时才生成证书，已有证书不要覆盖：
+
+```bash
+mkdir -p .credentials
+keytool -genkeypair -storetype PKCS12 -keystore .credentials/android-release.jks \
+  -alias yemtion-release -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname 'CN=Yemtion, O=Yemtion, C=CN'
+```
+
+证书、密码与 GitHub 登录凭据不放入 Release 附件。
 
 ## 4. 本地打出 APK
 
-在 `AppProjects/Yemtion` 目录执行。`android/` 已被生成过、只是改了 JS 时，不必每次都 prebuild。
+本机低内存构建、验证和 GitHub Release 上传的完整命令见 [APK 打包与 GitHub Release 全流程记录](./APK打包与GitHubRelease全流程记录.md)。该文档记录了 ARM64 单架构、原生与 JS 并发控制，以及整组构建进程的内存硬上限。
+
+在项目根目录执行正式构建：
 
 ```bash
-npm install
+npm ci
+npm run android:apk
+```
+
+正式 APK 位于 `android/app/build/outputs/apk/release/app-release.apk`，内置 JavaScript 和资源，不依赖 Metro 开发服务器。`--max-workers=2` 只限制 Gradle worker 数量，不是整次构建的内存上限；本机应使用上述全流程文档中的受限构建方式。
+
+本机调试包则使用：
+
+```bash
 npx expo prebuild --platform android
 cd android
 ./gradlew assembleDebug
@@ -71,12 +111,10 @@ cd android
 
 调试 APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。
 
-正式签名包把最后一条换成 `./gradlew assembleRelease`。签名未配置时，这条命令会失败，先补第 3 节的 keystore。
-
 装到已连接的设备：
 
 ```bash
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ## 5. 用 EAS 在云端打 APK
@@ -90,7 +128,7 @@ npx eas build:configure
 npx eas build --platform android --profile preview
 ```
 
-`eas.json` 里对应 profile 要指定打 APK 而不是 AAB，例如 `"android": { "buildType": "apk" }`。云端同样要求 `expo.android.package` 已经写好。构建产物从 Expo 的构建页下载。
+`eas.json` 里对应 profile 要指定打 APK 而不是 AAB，例如 `"android": { "buildType": "apk" }`。本仓库当前使用本地签名插件；改用 EAS 时需调整该插件并配置 EAS 签名凭据，不能直接依赖被 Git 忽略的 `.credentials/`。构建产物从 Expo 的构建页下载。
 
 ## 6. 打包完成后核对
 

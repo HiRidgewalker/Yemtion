@@ -42,3 +42,7 @@ yarn-error.*
 # Generated native folders
 /ios
 /android
+
+# Local release signing credentials and APK artifacts
+/.credentials/
+/artifacts/

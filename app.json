@@ -11,6 +11,8 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "app.yemtion",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#F4F0E8"
@@ -18,6 +20,7 @@
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
+      "./plugins/with-android-release-signing",
       [
         "expo-router",
         {
