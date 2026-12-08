@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@import "uniwind";
+
+@import "heroui-native/styles";
+
+/* End-user path: heroui-native lives in the project's node_modules, one
+   level up from this src/global.css file. */
+@source '../node_modules/heroui-native/lib';
+
+@layer theme {
+  :root {
+    @variant light {
+      --background: #f4f0e8;
+      --foreground: #1e1a16;
+      --surface: #fffcf7;
+      --surface-foreground: #1e1a16;
+      --muted: #5e564c;
+      --accent: #1e1a16;
+      --accent-foreground: #fffcf7;
+      --border: #e3dcd0;
+      --separator: #d2c9ba;
+      --overlay: #fffcf7;
+      --overlay-foreground: #1e1a16;
+      --field-background: #fffcf7;
+      --field-foreground: #1e1a16;
+      --field-placeholder: #706860;
+      --segment: #fffcf7;
+      --segment-foreground: #1e1a16;
+      --default: #e7e1d6;
+      --default-foreground: #1e1a16;
+    }
+    @variant dark {
+      --background: #13110e;
+      --foreground: #f4efe7;
+      --surface: #221f1b;
+      --surface-foreground: #f4efe7;
+      --muted: #d4cbbe;
+      --accent: #f4efe7;
+      --accent-foreground: #171410;
+      --border: #3c362f;
+      --separator: #514a41;
+      --overlay: #221f1b;
+      --overlay-foreground: #f4efe7;
+      --field-background: #221f1b;
+      --field-foreground: #f4efe7;
+      --field-placeholder: #a3988a;
+      --segment: #2a261f;
+      --segment-foreground: #f4efe7;
+      --default: #2a261f;
+      --default-foreground: #f4efe7;
+    }
+  }
+}
